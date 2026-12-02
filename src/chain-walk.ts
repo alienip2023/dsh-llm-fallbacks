@@ -133,11 +133,13 @@ const SHAPE_REJECTED_CODES: ReadonlySet<string> = new Set([
   'UNSUPPORTED_CONTENT',
 ])
 
+/** These codes can try another route for the current request even if unlisted. */
+const REQUEST_FALLBACK_CODES: ReadonlySet<string> = new Set(['PI_AI_ERROR', 'INVALID_REQUEST'])
+
 /**
- * Failure codes whose FORWARDED failure is REQUEST-scoped: the route is healthy
- * and the request was the problem, so booking records the per-call failed key
- * but writes no cooldown and no recovery counter. Cooling the route down would
- * send the next SHORT prompt to the fallback for no reason.
+ * Unlisted codes that record the per-call failed key without a cooldown or a
+ * recovery counter. A request rejection or an unclassified pi-ai error alone
+ * is insufficient evidence that the next request will fail on the same route.
  *
  * The two adapter-side parameter rejections join it: the reactive repair has
  * already tried to drop the offending control, and a request the route refuses
@@ -150,28 +152,23 @@ const SHAPE_REJECTED_CODES: ReadonlySet<string> = new Set([
  * serves the next request. Cooling it would divert an unrelated next prompt to
  * the fallback, which is why rc.5 also dropped it from the retryable set.
  *
- * This set governs the FORWARDING path, and only for a code the operator has
- * NOT listed in `triggerCodes`. A listed code keeps its pre-existing booking
- * on BOTH paths ({@link SWALLOWED_REQUEST_SCOPED_CODES}): the forwarding branch
- * also serves a listed code whose failure arrived after output, where the
- * swallow decision is out of reach — the exclusion must never change an
- * already-listed code's cooldown behavior.
+ * A listed code keeps its pre-existing booking on both paths
+ * ({@link LISTED_REQUEST_SCOPED_CODES}).
  */
 export const REQUEST_SCOPED_CODES: ReadonlySet<string> = new Set([
   CONTEXT_WINDOW_EXCEEDED_CODE,
   'UNSUPPORTED_REASONING_EFFORT',
-  'INVALID_REQUEST',
   'CONTENT_REFUSED',
   ...SHAPE_REJECTED_CODES,
+  ...REQUEST_FALLBACK_CODES,
 ])
 
 /**
- * Request-scoped codes on the SWALLOWED trigger path — the context-window
- * rejection plus the shape-capability rejections. An operator-listed
- * `UNSUPPORTED_REASONING_EFFORT` / `INVALID_REQUEST` therefore keeps the
- * cooldown and recovery bookkeeping it has always had.
+ * A listed code is request-scoped only for a context-window or capability
+ * rejection. Other explicitly listed codes retain cooldown and recovery
+ * bookkeeping.
  */
-const SWALLOWED_REQUEST_SCOPED_CODES: ReadonlySet<string> = new Set([
+const LISTED_REQUEST_SCOPED_CODES: ReadonlySet<string> = new Set([
   CONTEXT_WINDOW_EXCEEDED_CODE,
   ...SHAPE_REJECTED_CODES,
 ])
@@ -192,7 +189,8 @@ const SWALLOWED_REQUEST_SCOPED_CODES: ReadonlySet<string> = new Set([
  *   owns that decision;
  * - the shape-capability codes ({@link SHAPE_REJECTED_CODES}): they trigger
  *   too, but they say nothing about the route's health;
- * - `UNKNOWN` / `PI_AI_ERROR` / `HTTP_<n>`: unclassified, too broad to cool on;
+ * - `UNKNOWN` / `HTTP_<n>`: unclassified; `PI_AI_ERROR` can switch for the
+ *   current request without classifying the route as dead;
  * - `INVALID_MODEL_INFO` / `INVALID_MODEL_*` / `NO_ADAPTER` / `DISCOVERY_*`:
  *   raised by local catalog and registration probes, never as an attempt's
  *   terminal finish, so the walk cannot see them;
@@ -750,32 +748,12 @@ async function* walk(
     deps.states.suppress(state, key, until)
   }
 
-  /**
-   * Book one failed attempt at the attempt boundary (§3.3): the per-call
-   * failed key, plus the route-scoped cooldown unless `requestScoped` names the
-   * code. Booking is INDEPENDENT of the swallow/switch decision — a failure
-   * after output is forwarded and ends this walk, yet the next walk must still
-   * see that head as dead.
-   *
-   * @param requestScoped - the codes request-scoped on THIS path: the swallowed
-   *   trigger path keeps {@link SWALLOWED_REQUEST_SCOPED_CODES}, a forwarded
-   *   failure takes {@link forwardedRequestScoped}.
-   */
-  const bookFailure = (failed: EffectiveHead, code: string, requestScoped: ReadonlySet<string>): void => {
+  /** Record the failed key and apply the same cooldown rules on both paths. */
+  const bookFailure = (failed: EffectiveHead, code: string): void => {
+    const requestScoped = config.triggerCodes.includes(code) ? LISTED_REQUEST_SCOPED_CODES : REQUEST_SCOPED_CODES
     failedKeys.add(selectorKey(failed.provider, failed.model))
     if (!requestScoped.has(code)) coolRoute(failed)
   }
-
-  /**
-   * Request-scoped codes for a FORWARDED failure — selected by trigger
-   * membership, because this branch serves both an unlisted code and a LISTED
-   * code whose failure arrived after output (a committed attempt never reaches
-   * the swallow decision). Unlisted ⇒ the forwarding-path exclusion; listed ⇒
-   * the pre-existing trigger set, so an operator-listed code keeps its cooldown
-   * on either path.
-   */
-  const forwardedRequestScoped = (code: string): ReadonlySet<string> =>
-    config.triggerCodes.includes(code) ? SWALLOWED_REQUEST_SCOPED_CODES : REQUEST_SCOPED_CODES
 
   /**
    * Expand the chain from the route that just failed and return the next
@@ -923,22 +901,18 @@ async function* walk(
             repair = repairable
             break
           }
-          // An operator-listed code keeps its identity and booking; only an
-          // unlisted OAuth-shaped `INVALID_REQUEST` is judged as `AUTH`, so
-          // `triggerCodes: ['INVALID_REQUEST']` still switches and a removed
-          // `AUTH` still declines.
+          // OAuth refresh errors follow the existing AUTH/transient rules.
+          // An explicitly listed INVALID_REQUEST still takes precedence.
           const original = failure.code
-          const code = config.triggerCodes.includes(original) || ROUTE_DEAD_CODES.has(original)
-            ? original
-            : original === 'INVALID_REQUEST'
-              && OAUTH_SUBJECT.test(failure.message)
-              && !OAUTH_TRANSIENT.test(failure.message)
-              ? 'AUTH'
-              : original
+          const oauthRefresh = original === 'INVALID_REQUEST' && OAUTH_SUBJECT.test(failure.message)
+          const code = oauthRefresh && !config.triggerCodes.includes(original) && !OAUTH_TRANSIENT.test(failure.message)
+            ? 'AUTH'
+            : original
           if (
             config.triggerCodes.includes(code)
             || ROUTE_DEAD_CODES.has(code)
             || SHAPE_REJECTED_CODES.has(code)
+            || (!oauthRefresh && REQUEST_FALLBACK_CODES.has(code))
           ) {
             swallowed = { chunk, code }
             break
@@ -955,14 +929,8 @@ async function* walk(
               deps.states.observeSuccess(state, key)
             }
           } else {
-            // Every forwarded failure is booked at the attempt boundary: a
-            // post-output failure is never replayed inside this walk, and a
-            // non-trigger failure ends it, so the cooldown is the only memory
-            // that lets an llm-retry re-entry resume past this head. The
-            // request-scoped exclusion applies only to an UNLISTED code — a
-            // listed code reaches here too when it fails after output, and it
-            // keeps the pre-existing trigger booking.
-            bookFailure(target, failure.code, forwardedRequestScoped(failure.code))
+            // Route cooldown lets a later llm-retry re-entry skip this head.
+            bookFailure(target, failure.code)
           }
           for (const pending of pendingUsage) yield pending
           pendingUsage.length = 0
@@ -1000,7 +968,7 @@ async function* walk(
     // the adapter never produced one, so the walk has nothing to add.
     if (swallowed === undefined) return
 
-    bookFailure(target, swallowed.code, SWALLOWED_REQUEST_SCOPED_CODES)
+    bookFailure(target, swallowed.code)
     // §3.1 step 4: no surviving candidate, or the switch cap reached — the
     // last attempt's terminal failure is re-emitted verbatim.
     const next = switches < config.maxSwitchesPerStep ? await advanceFrom(target, swallowed.code) : undefined

@@ -116,7 +116,10 @@ describe('export surface: runtime values', () => {
     // resurrect them.
     expect('alwaysModeRetryCap' in index.defaultFallbacksConfig).toBe(false)
     expect('roleAutoMatch' in index.defaultFallbacksConfig).toBe(false)
-    expect(index.defaultFallbacksConfig.triggerCodes).toEqual(['AUTH', 'QUOTA', 'RATE_LIMIT'])
+    expect(index.defaultFallbacksConfig.triggerCodes).toEqual([
+      'AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT',
+      'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+    ])
   })
 })
 

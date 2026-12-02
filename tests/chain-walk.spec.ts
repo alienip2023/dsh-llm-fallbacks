@@ -329,7 +329,7 @@ describe('committed rule (design §3.1/§6.1.4)', () => {
   it('forwards a non-trigger failure instead of switching', async () => {
     adapter.respond = () => ({ failure: { code: 'TRANSPORT', message: 'socket' } })
 
-    const chunks = await walk({ readConfig: chainCfg(['a/1', 'b/2']) })
+    const chunks = await walk({ readConfig: chainCfg(['a/1', 'b/2'], { triggerCodes: ['AUTH'] }) })
 
     expect(dispatched()).toEqual(['a/1'])
     expect(finishes(chunks)).toHaveLength(1)
@@ -741,14 +741,16 @@ describe('reactive parameter repair (plan 2026-11-07 T2 / AC-7)', () => {
 
   it('does not repair an INVALID_REQUEST that merely mentions max_tokens', async () => {
     // Narrowing (operator concern): prose about the parameter is not a range
-    // rejection, so the failure is forwarded instead of guessed at.
-    adapter.respond = () => ({ failure: { code: 'INVALID_REQUEST', message: 'prompt exceeds max_tokens budget' } })
+    // rejection, so the walk switches with the original control intact.
+    adapter.respond = (options) => options.model === '1'
+      ? { failure: { code: 'INVALID_REQUEST', message: 'prompt exceeds max_tokens budget' } }
+      : { chunks: [STOP] }
 
     const chunks = await walk({ readConfig: chainCfg(['a/1', 'b/2']) }, { maxTokens: 384_000 })
 
-    expect(adapter.calls).toHaveLength(1)
-    expect(adapter.calls[0]!.maxTokens).toBe(384_000)
-    expect(chunks.at(-1)).toMatchObject({ reason: { failure: { code: 'INVALID_REQUEST' } } })
+    expect(dispatched()).toEqual(['a/1', 'b/2'])
+    expect(adapter.calls.map(call => call.maxTokens)).toEqual([384_000, 384_000])
+    expect(chunks).toEqual([STOP])
   })
 
   it('books no cooldown for a repaired candidate', async () => {
@@ -1028,7 +1030,7 @@ describe('bookkeeping (design §3.3)', () => {
     // `MALFORMED_RESPONSE`: the provider declined THIS content, so the route
     // stays healthy and the next request must still start at the head.
     adapter.respond = () => ({ failure: { code: 'CONTENT_REFUSED', message: 'image blocked by provider policy' } })
-    const deps = { readConfig: chainCfg(['a/1', 'a/2']), states }
+    const deps = { readConfig: chainCfg(['a/1', 'a/2'], { triggerCodes: ['AUTH'] }), states }
 
     // Unlisted, so the failure is forwarded verbatim and this walk ends here.
     const first = await walk(deps, { sessionId: SessionId('s1') })
@@ -1092,10 +1094,10 @@ describe('bookkeeping (design §3.3)', () => {
     adapter.respond = (options) => options.model === '1'
       ? { failure: { code: 'TRANSPORT', message: 'socket' } }
       : { chunks: [TEXT, STOP] }
-    const deps = { readConfig: chainCfg(['a/1', 'a/2']), states }
+    const deps = { readConfig: chainCfg(['a/1', 'a/2'], { triggerCodes: ['AUTH'] }), states }
 
-    // `TRANSPORT` is not a trigger code: the failure is forwarded verbatim and
-    // this walk ends — booking the head is all it keeps from the attempt.
+    // This scenario removes `TRANSPORT` from triggerCodes: the failure is
+    // forwarded verbatim and the walk only books the head for the re-entry.
     const first = await walk(deps, { sessionId: SessionId('s1') })
     expect(dispatched()).toEqual(['a/1'])
     expect(finishes(first)).toHaveLength(1)
@@ -1255,29 +1257,72 @@ describe('bookkeeping (design §3.3)', () => {
     })
 
     // A network blip is not a dead grant: no promotion, no switch, no cooldown.
-    const chunks = await walk({ readConfig: chainCfg(['a/1', 'a/2']), states }, { sessionId: SessionId('s1') })
+    const chunks = await walk({
+      readConfig: chainCfg(['a/1', 'a/2'], { triggerCodes: ['AUTH'] }),
+      states,
+    }, { sessionId: SessionId('s1') })
 
     expect(dispatched()).toEqual(['a/1'])
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'error', failure: { code: 'INVALID_REQUEST' } } })
     expect(states.peek('s1')?.cooldown.peek('a/1')).toBeUndefined()
   })
 
-  it('books no cooldown for a non-max_tokens INVALID_REQUEST', async () => {
-    const states = new FallbackStateStore()
-    adapter.respond = () => ({ failure: { code: 'INVALID_REQUEST', message: 'prompt exceeds max_tokens budget' } })
-    const deps = { readConfig: chainCfg(['a/1', 'a/2']), states }
+  it.each(['PI_AI_ERROR', 'INVALID_REQUEST'])(
+    'switches past an unlisted %s and tries the primary again on the next request',
+    async (code) => {
+      const states = new FallbackStateStore()
+      adapter.respond = (_options, attempt) => attempt === 0
+        ? { failure: { code } }
+        : { chunks: [STOP] }
+      const deps = { readConfig: chainCfg(['a/1', 'a/2'], { triggerCodes: ['AUTH'] }), states }
 
-    await walk(deps, { maxTokens: 384_000, sessionId: SessionId('s1') })
+      expect(await walk(deps, { sessionId: SessionId('s1') })).toEqual([STOP])
+      expect(dispatched()).toEqual(['a/1', 'a/2'])
+      expect(states.peek('s1')?.cooldown.peek('a/1')).toBeUndefined()
 
-    // Not a `max_tokens` RANGE rejection, so it is not repaired and not cooled.
-    expect(states.peek('s1')?.cooldown.peek('a/1')).toBeUndefined()
-    adapter.respond = () => ({ chunks: [STOP] })
-    adapter.calls.length = 0
-    await walk(deps, { maxTokens: 384_000, sessionId: SessionId('s1') })
-    expect(dispatched()).toEqual(['a/1'])
-  })
+      expect(await walk(deps, { sessionId: SessionId('s1') })).toEqual([STOP])
+      expect(dispatched()).toEqual(['a/1', 'a/2', 'a/1'])
+    },
+  )
 
-  it.each(['INVALID_REQUEST', 'UNSUPPORTED_REASONING_EFFORT', 'CONTENT_REFUSED'])(
+  it.each(['PI_AI_ERROR', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST'])(
+    'uses default triggerCodes to switch and cool %s',
+    async (code) => {
+      const states = new FallbackStateStore()
+      adapter.respond = (options) => options.model === '1'
+        ? { failure: { code, message: code } }
+        : { chunks: [STOP] }
+
+      const chunks = await walk({ readConfig: chainCfg(['a/1', 'a/2']), states },
+        { sessionId: SessionId('s1') })
+
+      expect(dispatched()).toEqual(['a/1', 'a/2'])
+      expect(chunks).toEqual([STOP])
+      expect(states.peek('s1')?.cooldown.peek('a/1')).toBeTypeOf('number')
+    },
+  )
+
+  it.each(['PI_AI_ERROR', 'INVALID_REQUEST'])(
+    'forwards an unlisted %s after output without switching or cooling',
+    async (code) => {
+      const states = new FallbackStateStore()
+      adapter.respond = () => ({ chunks: [TEXT], failure: { code } })
+
+      const chunks = await walk({
+        readConfig: chainCfg(['a/1', 'a/2'], { triggerCodes: ['AUTH'] }),
+        states,
+      },
+        { sessionId: SessionId('s1') })
+
+      expect(dispatched()).toEqual(['a/1'])
+      expect(chunks).toEqual([TEXT, expect.objectContaining({
+        type: 'finish', reason: { kind: 'error', failure: { code, message: code } },
+      })])
+      expect(states.peek('s1')?.cooldown.peek('a/1')).toBeUndefined()
+    },
+  )
+
+  it.each(['PI_AI_ERROR', 'INVALID_REQUEST', 'UNSUPPORTED_REASONING_EFFORT', 'CONTENT_REFUSED'])(
     'keeps the pre-existing trigger booking when an operator lists %s',
     async (code) => {
       const states = new FallbackStateStore()
@@ -1298,7 +1343,7 @@ describe('bookkeeping (design §3.3)', () => {
     },
   )
 
-  it.each(['INVALID_REQUEST', 'UNSUPPORTED_REASONING_EFFORT'])(
+  it.each(['PI_AI_ERROR', 'INVALID_REQUEST', 'UNSUPPORTED_REASONING_EFFORT'])(
     'keeps the pre-existing trigger booking when a listed %s fails AFTER output',
     async (code) => {
       const states = new FallbackStateStore()

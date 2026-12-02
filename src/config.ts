@@ -16,8 +16,9 @@
  * startup via `detectLegacyKeys` (warn-only migration — no auto-write).
  *
  * Spec §1 is authoritative for field names and default values — notably
- * `triggerCodes` defaults to dsh's stable failure codes `['AUTH', 'QUOTA',
- * 'RATE_LIMIT']`. An unconfigured install (empty `chains`) is a no-op
+ * `triggerCodes` defaults to `AUTH`, `QUOTA`, `RATE_LIMIT`, `PI_AI_ERROR`,
+ * `SERVER`, `TRANSPORT`, `TIMEOUT`, `EMPTY_RESPONSE`, and
+ * `INVALID_REQUEST`. An unconfigured install (empty `chains`) is a no-op
  * pass-through exactly like an uninstalled plugin — there is NO config-level
  * `enabled` switch: the Plugins-page row toggle is the master switch and the
  * runtime gates re-key to `isFallbackActive` (`chains.length > 0`). Nothing
@@ -157,7 +158,10 @@ export interface FallbacksConfig {
  * in the migration table (docs) applied by hand — warn-only migration.
  */
 export const defaultFallbacksConfig: FallbacksConfig = {
-  triggerCodes: ['AUTH', 'QUOTA', 'RATE_LIMIT'],
+  triggerCodes: [
+    'AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT',
+    'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+  ],
   chains: [],
   roles: { list: [] },
   cooldownMs: 300_000,

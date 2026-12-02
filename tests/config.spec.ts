@@ -70,7 +70,10 @@ describe('fallbacks Config schema (named virtual chains)', () => {
       chain: 'daily',
     }])
     expect('enabled' in resolved).toBe(false)
-    expect(resolved.triggerCodes).toEqual(['AUTH', 'QUOTA', 'RATE_LIMIT'])
+    expect(resolved.triggerCodes).toEqual([
+      'AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT',
+      'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+    ])
     expect(isFallbackActive(resolved)).toBe(true)
   })
 
