@@ -1,16 +1,16 @@
 ![preview](https://raw.githubusercontent.com/omdsh-dev/dsh-llm-fallbacks/main/docs/preview.png)
 
-# dsh-llm-fallbacks
+# dsh-llm-fallbacks (custom fork)
 
 [English](README.md) | [Chinese](README.zh-CN.md)
 
-[![npm](https://img.shields.io/npm/dt/dsh-llm-fallbacks)](https://www.npmjs.com/package/dsh-llm-fallbacks)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![pnpm](https://img.shields.io/badge/pnpm-%3E%3D10-f69220.svg)
 ![dsh tui](https://img.shields.io/badge/dsh%20tui-compatible-4B32C3.svg)
 ![dsh](https://img.shields.io/badge/DSH-0.2.2--rc.5-4B32C3.svg)
-[![dshfind](https://dshfind.com/api/badge/omdsh-dev/dsh-llm-fallbacks?lang=en)](https://dshfind.com/zh/plugins/omdsh-dev/dsh-llm-fallbacks?ref=badge)
+
+This is a custom fork. Releases are published on GitHub only; the fork does not publish the upstream npm package.
 
 Automatic provider/model fallback chains for dsh (DeepSeek Harness): the plugin registers N **named virtual chains**, each selectable in the model picker as **`FallbacksChain / <chain id>`** — a session routed to one walks that chain, so an LLM request that keeps failing on a listed code (auth, quota, rate limiting 429, …) is retried on the next available provider/model and tasks are not interrupted by model problems. A session on any **real** provider/model has **no plugin fallback**: `llm-retry` alone handles it. Create a chain in the Fallbacks settings card, then select its `FallbacksChain / <id>` row to get it.
 
@@ -23,7 +23,7 @@ Works in both dsh front ends: the **web** profile (Settings → Plugins → Fall
 A session routed to `FallbacksChain / <chain id>` — the root agent by selection, or a subagent whose role points at that chain (「指定降级链」) — walks it: a request that fails on a listed code **before emitting any output** is retried on the next available provider/model inside the same request, and the step stays alive. Sessions on a real provider/model get no plugin fallback at all. No manual model switching, and nothing happens until you configure a chain (empty `chains` is the only first-run state).
 
 - **Who gets a chain**: only sessions whose model selection routes to `FallbacksChain / <chain id>`. That is the root agent when the row is selected, and a subagent the seam mounted there at dispatch (local backend, no explicit route on the request). A real provider/model selection — root or subagent — is left entirely to llm-retry.
-- **Triggers**: `triggerCodes` (default `AUTH` / `QUOTA` / `RATE_LIMIT`) — **any** dsh failure code is accepted, including `CONTEXT_WINDOW_EXCEEDED`, which fails over to a larger-context candidate. Retryable failures (5xx, `TRANSPORT`, `TIMEOUT`, …) stay with llm-retry first; each of its retries re-enters the walk, which starts past the head that just went on cooldown.
+- **Triggers**: `triggerCodes` defaults to `AUTH`, `QUOTA`, `RATE_LIMIT`, `PI_AI_ERROR`, `SERVER`, `TRANSPORT`, `TIMEOUT`, `EMPTY_RESPONSE`, and `INVALID_REQUEST`. Any dsh failure code is accepted, including `CONTEXT_WINDOW_EXCEEDED`. Retryable failures are first backed off by llm-retry, then enter the fallback decision when its retry budget is exhausted.
 - **Partial output is committed**: the first **output** chunk commits the attempt — a block start counts, a `usage` metadata chunk does not — and after commit a later failure is **not** switched inside the request, because yielded output cannot be unsent. The failure surfaces to the loop; recovery is llm-retry re-entry (a fresh walk) or the terminal error.
 - **Recovery**: a failed / switched-away model is held out of selection for `cooldownMs`, and `revertPolicy: cooldown-expiry` returns to the primary model on expiry. The opt-in `recovery: half-open` mode (YAML-only) makes that return evidence-driven instead of timer-based.
 - **Safety valve**: `maxSwitchesPerStep` caps switches per request walk (attempts ≤ cap + 1) — chain loops cannot amplify latency.
@@ -66,16 +66,16 @@ This covers an **ordinary subagent dispatch and an Agent Team teammate** alike: 
 
 ### Install
 
-**Desktop / Web plugin page** — in DeepSeek Harness (the Desktop app, or a `dsh web` session) open the **Plugins** page in the sidebar, click **Add plugin**, enter the package name `dsh-llm-fallbacks`, and click **Install**; then follow the host's restart prompt. The wizard accepts a package name (= npm package name), a GitHub repo, or a local directory — a registry install needs only the package name. The GUI writes into the `web` profile, the same profile the `--profile web` flag below targets.
+**Desktop / Web plugin page** — in DeepSeek Harness open the **Plugins** page in the sidebar, click **Add plugin**, enter `github:alienip2023/dsh-llm-fallbacks`, and click **Install**; then follow the host's restart prompt.
 
 **CLI** — for scripted setups, or the terminal front end:
 
 ```sh
-dsh plugin --profile web add dsh-llm-fallbacks      # web profile (Settings → Fallbacks card)
-dsh plugin --profile dsh-tui add dsh-llm-fallbacks  # dsh-tui terminal profile
+dsh plugin --profile web add github:alienip2023/dsh-llm-fallbacks      # web profile
+dsh plugin --profile dsh-tui add github:alienip2023/dsh-llm-fallbacks  # dsh-tui terminal profile
 ```
 
-`dsh-tui` has no plugin page of its own, so it stays CLI-only. Pin a version with `@<version>`. A registry install fetches the **built package** (`dist/`), so nothing builds on the target machine. Registry / git / local-directory variants, uninstall, and `--dump-config` verification → [docs/install.md](docs/install.md). The plugin ships **localized metadata** (title/description for the Plugins-page detail view, English + Simplified Chinese) and an **icon** — both declared in the package (`locale/*.json` + `icon.svg`) and picked up by the host automatically.
+`dsh-tui` has no plugin page of its own, so it stays CLI-only. Pin a release with `#v<version>`. GitHub installs build the fork on the target machine; local-directory installation is also available. See [docs/install.md](docs/install.md). The plugin ships localized metadata (English + Simplified Chinese) and an icon, picked up by the host automatically.
 
 ### Configure
 
@@ -147,7 +147,7 @@ The plugin installs as a **pure mount**: bundle insert + client inject + its own
 | [docs/features.md](docs/features.md) | capability reference: failover, context-window fallback, time slots, role-based subagents, picker, preset roles, agent presets, dsh-tui |
 | [docs/repair.md](docs/repair.md) | session-log repair: refusal classes, `--apply` publishing, flags, exit codes, lossy `--drop-legacy-events` |
 | [docs/consumer-api.md](docs/consumer-api.md) | developer consumption contract: library API + named `llm-fallbacks` service + role seeds, export inventory, lifecycle, typing |
-| [docs/release.md](docs/release.md) | release process: Trusted Publishing setup, Release prep SOP, fragment format, rollback |
+| [docs/release.md](docs/release.md) | fork GitHub Release process |
 | [docs/verification.md](docs/verification.md) | verification records (test matrix, bundle layer order, runtime contracts, QA gate script) |
 | [CHANGELOG.md](CHANGELOG.md) | released changes, assembled from `.changes/` fragments |
 

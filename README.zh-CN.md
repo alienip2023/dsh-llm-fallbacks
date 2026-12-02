@@ -1,16 +1,16 @@
 ![preview](https://raw.githubusercontent.com/omdsh-dev/dsh-llm-fallbacks/main/docs/preview.zh.png)
 
-# dsh-llm-fallbacks
+# dsh-llm-fallbacks（定制 fork）
 
 [English](README.md) | [中文](README.zh-CN.md)
 
-[![npm](https://img.shields.io/npm/dt/dsh-llm-fallbacks)](https://www.npmjs.com/package/dsh-llm-fallbacks)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![pnpm](https://img.shields.io/badge/pnpm-%3E%3D10-f69220.svg)
 ![dsh tui](https://img.shields.io/badge/dsh%20tui-compatible-4B32C3.svg)
 ![dsh](https://img.shields.io/badge/DSH-0.2.2--rc.5-4B32C3.svg)
-[![dshfind](https://dshfind.com/api/badge/omdsh-dev/dsh-llm-fallbacks?lang=zh)](https://dshfind.com/zh/plugins/omdsh-dev/dsh-llm-fallbacks?ref=badge)
+
+这是定制 fork，版本只发布到 GitHub Release，不会发布上游同名 npm 包。
 
 dsh（DeepSeek Harness）的自动模型降级插件：插件注册 N 条**命名虚拟链**，每条在模型选择器中都是一行 **`FallbacksChain / <链 id>`**——选择某条链的会话沿该链行走，llm 请求在列出的失败码上持续失败（权限错误、配额超限、限流 429 等）时，请求会在下一个可用 provider/model 上重试，任务不会因模型问题中断。选择**真实** provider/model 的会话**没有插件降级**，只由 `llm-retry` 处理。在 Fallbacks 设置卡中创建链，然后选择它的 `FallbacksChain / <id>` 行即可。
 
@@ -23,7 +23,7 @@ dsh（DeepSeek Harness）的自动模型降级插件：插件注册 N 条**命�
 会话模型选择走 `FallbacksChain / <链 id>` 时——root agent 选中该行，或子代理的角色以「指定降级链」指向该链——沿该链行走：请求在**输出任何内容之前**命中触发码，就在同一个请求内改到下一个可用 provider/model，step 继续运行。选择真实 provider/model 的会话不获得任何插件降级。无需手动切换模型；在配置链之前（`chains` 为空是唯一初始状态）插件不做任何事。
 
 - **谁能拿到链**：只有模型选择走 `FallbacksChain / <链 id>` 的会话。包括选中该行的 root agent，以及角色「指定降级链」指向该链、分发时被盖章到该行的 subagent（本地 backend、请求上没有显式路由）。真实 provider/model 选择——无论 root 还是 subagent——完全交给 llm-retry。
-- **触发**：`triggerCodes`（默认 `AUTH` / `QUOTA` / `RATE_LIMIT`）——**任何** dsh 失败码都可用，包括 `CONTEXT_WINDOW_EXCEEDED`（会降级到上下文窗口更大的候选）。可重试失败（5xx、`TRANSPORT`、`TIMEOUT` 等）先交给 llm-retry；它的每次重试都会重新进入 walk，并从刚进入冷却的链头之后开始。
+- **触发**：`triggerCodes` 默认包含 `AUTH`、`QUOTA`、`RATE_LIMIT`、`PI_AI_ERROR`、`SERVER`、`TRANSPORT`、`TIMEOUT`、`EMPTY_RESPONSE` 和 `INVALID_REQUEST`。dsh 的任意失败码都可配置，包括 `CONTEXT_WINDOW_EXCEEDED`。可重试失败会先由 llm-retry 退避重试，预算耗尽后再进入降级决策。
 - **已输出即提交**：第一个**输出** chunk 即提交该尝试——block start 算输出，`usage` 元数据块不算——提交之后的失败**不会**在该请求内切换，已产出的输出无法撤回。失败上抛给 loop；恢复路径是 llm-retry 重入（新的一次 walk）或终止失败。
 - **恢复**：失败或被切走的模型在 `cooldownMs` 内不再被选中，`revertPolicy: cooldown-expiry` 在冷却到期后回到主模型；可选的 `recovery: half-open` 模式（YAML-only）把这次回归改为证据驱动，而非定时器驱动。
 - **保险丝**：`maxSwitchesPerStep` 限制单次请求 walk 的切换次数（尝试数 ≤ 上限 + 1）——链式循环不会放大延迟。
@@ -66,16 +66,16 @@ subagent 的角色由分发提示词声明——Assignment 头部字段 `**Execu
 
 ### 安装
 
-**Desktop / Web 插件页**——在 DeepSeek Harness（Desktop 应用或 `dsh web` 会话）中打开侧边栏的**插件（Plugins）**页，点击**添加插件**，输入包名 `dsh-llm-fallbacks`，点击**安装**，然后按宿主的重启提示操作。该向导接受包名（即 npm 包名）、GitHub repo 或本地目录——registry 安装只需填包名。GUI 安装写入 `web` profile，与下方 `--profile web` 指向同一个 profile。
+**Desktop / Web 插件页**——在 DeepSeek Harness 中打开侧边栏的**插件（Plugins）**页，点击**添加插件**，输入 `github:alienip2023/dsh-llm-fallbacks`，点击**安装**，然后按宿主的重启提示操作。
 
 **CLI**——适用于脚本化环境或终端前端：
 
 ```sh
-dsh plugin --profile web add dsh-llm-fallbacks      # web profile（设置 → Fallbacks 卡片）
-dsh plugin --profile dsh-tui add dsh-llm-fallbacks  # dsh-tui 终端 profile
+dsh plugin --profile web add github:alienip2023/dsh-llm-fallbacks      # web profile
+dsh plugin --profile dsh-tui add github:alienip2023/dsh-llm-fallbacks  # dsh-tui 终端 profile
 ```
 
-`dsh-tui` 没有自己的插件页，只能走 CLI。可用 `@<version>` 固定版本。registry 安装拉取**已构建包**（`dist/`），目标机器不执行构建。registry / git / 本地目录三种安装方式、卸载与 `--dump-config` 校验 → [docs/install.md](docs/install.md)。插件同时提供**本地化元数据**（Plugins 详情页的标题/描述，英文 + 简体中文）与**图标**——两者都在包内声明（`locale/*.json` + `icon.svg`），由宿主自动识别。
+`dsh-tui` 没有自己的插件页，只能走 CLI。可用 `#v<version>` 固定 GitHub Release。GitHub 安装会在目标机器编译；也可用本地目录安装。详见 [docs/install.md](docs/install.md)。插件提供中英文元数据与图标，由宿主自动识别。
 
 ### 配置
 
@@ -147,7 +147,7 @@ fallbacks:
 | [docs/features.md](docs/features.md) | 能力参考：降级、上下文窗口降级、分时槽、角色化 subagent、选择器、预设角色、agent 预设、dsh-tui |
 | [docs/repair.md](docs/repair.md) | 会话日志修复：拒载类别、`--apply` 发布、参数、退出码、有损 `--drop-legacy-events` |
 | [docs/consumer-api.md](docs/consumer-api.md) | 开发者消费契约：库 API + 具名 `llm-fallbacks` 服务 + 角色种子、导出清单、生命周期、类型 |
-| [docs/release.md](docs/release.md) | 发布流程：Trusted Publishing 配置、Release prep SOP、fragment 格式、回滚 |
+| [docs/release.md](docs/release.md) | fork 的 GitHub Release 流程 |
 | [docs/verification.md](docs/verification.md) | 验证记录（测试矩阵、bundle 层序、运行时契约、QA 门禁脚本） |
 | [CHANGELOG.md](CHANGELOG.md) | 已发布变更，由 `.changes/` 的 fragment 汇总生成 |
 

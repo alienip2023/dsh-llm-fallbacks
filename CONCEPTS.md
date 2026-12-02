@@ -44,11 +44,11 @@ fallbacks 配置的自明结构：`chains`（命名虚拟链列表）+ `roles.li
 `fallbacks/switch` 事件类型词汇（from/to/role/reason）——2026-08-17 起插件**不再写入** durable 事件（issue #52：apply() 时的事件类型注册被证伪无效，含该事件的会话在 dsh 重启后拒绝加载），「行为可见」由 info 日志承载；旧版写入的会话事件**无法**通过 `ignorable` 标记修复（已发布的 session-format 迁移链即使事件带 `ignorable` 也拒绝未知事件类型），`pnpm repair:session-logs`（`scripts/repair-session-logs.ts`）因此默认只检测并报告此类日志、绝不写入；只有显式 opt-in 的有损 `--drop-legacy-events` 会删除这些行（见 README「修复已有会话」）。reason 是开放字符串（未知值客户端原样渲染，向后兼容）；`role-inject` 是分发时角色注入的附加 reason 值（additive，非结构变更——见三段式分发角色解析）。
 
 ### triggerCodes
-触发 fallback 决策的失败码集合，默认 `['AUTH', 'QUOTA', 'RATE_LIMIT']`（dsh 稳定失败码；注意是 `QUOTA` 不是 `QUOTA_EXCEEDED`）。重试型失败（5xx/TRANSPORT）由 llm-retry 先行退避，预算耗尽后同样进入 fallback 决策。接受任意 dsh 失败码——`CONTEXT_WINDOW_EXCEEDED` 一旦列入，本插件的 `agent/request-error` 监听**先于**宿主压缩插件处理该拒绝：首次超限即把会话切到 fallback 模型，上下文不会被压缩；想先尝试压缩就不要列入该码。**路由不可用码**无需列入也总是切换并冷却该路由：`UNKNOWN_MODEL` / `MISSING_CREDENTIAL` / `INVALID_CREDENTIAL` / `NO_CREDENTIAL_STORE` / `ACCOUNT_SIGN_IN_REQUIRED` / `ACCOUNT_TOKEN_INVALID`。**形状不兼容码** `MODEL_UNSUPPORTED` / `UNSUPPORTED_OPTION` / `UNSUPPORTED_CONTENT` 同样无需列入即切换，但按请求级记账（不冷却）。OAuth/token 刷新的 `INVALID_REQUEST`（`invalid_grant` 等）：原码或其 `AUTH` 已列入则按原码/`AUTH` 判定，都未列入才提升为 `AUTH` 再判定；消息同时含瞬态标记（network/timeout/429/5xx）时不提升，留给 llm-retry。
+触发 fallback 决策的失败码集合，默认 `['AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST']`（稳定失败码及所需 provider 错误码；`QUOTA` 不是 `QUOTA_EXCEEDED`）。重试型失败（5xx/TRANSPORT）由 llm-retry 先行退避，预算耗尽后同样进入 fallback 决策。接受任意 dsh 失败码——`CONTEXT_WINDOW_EXCEEDED` 一旦列入，本插件的 `agent/request-error` 监听**先于**宿主压缩插件处理该拒绝：首次超限即把会话切到 fallback 模型，上下文不会被压缩；想先尝试压缩就不要列入该码。**路由不可用码**无需列入也总是切换并冷却该路由：`UNKNOWN_MODEL` / `MISSING_CREDENTIAL` / `INVALID_CREDENTIAL` / `NO_CREDENTIAL_STORE` / `ACCOUNT_SIGN_IN_REQUIRED` / `ACCOUNT_TOKEN_INVALID`。**形状不兼容码** `MODEL_UNSUPPORTED` / `UNSUPPORTED_OPTION` / `UNSUPPORTED_CONTENT` 同样无需列入即切换，但按请求级记账（不冷却）。OAuth/token 刷新的 `INVALID_REQUEST`（`invalid_grant` 等）：默认已列入并按原码触发；未列入且错误非瞬态时才提升为 `AUTH`。
 *Avoid:* 「压缩先行、插件只在压缩预算耗尽后才看到该错误」（2026-09-09 实测证伪：列入触发码后首次超限即降级，未发生压缩）
 
 ### 路由级 vs 请求级失败（route-scoped / request-scoped）
-失败归因的二分，决定切换是否冷却 from 路由：**路由级**（缺省，`PendingSwitch.scope` 省略即此）= provider/model 本身不健康（AUTH/QUOTA/RATE_LIMIT…），照旧 `suppress` + 恢复计数；**请求级**（被转发失败上的 `REQUEST_SCOPED_CODES`：`CONTEXT_WINDOW_EXCEEDED`、`UNSUPPORTED_REASONING_EFFORT`、`INVALID_REQUEST`）= 路由健康、这一次请求有问题——step 级记账（本步失败集合 + 切换计数）保留，但**不写**冷却与半开恢复计数（冷却健康路由会把下一条短提示词无谓地推给 fallback，并浪费一次半开探针）。两个参数拒绝码一旦列入 `triggerCodes` 即不适用该排除：被吞掉与提交后转发两条路径都按路由级记账（冷却 + 恢复计数）。`CONTEXT_WINDOW_EXCEEDED` 不受成员影响，两条路径都保持请求级：吞掉路径的 `SWALLOWED_REQUEST_SCOPED_CODES` 与转发路径的 `REQUEST_SCOPED_CODES` 都含它。
+失败归因的二分，决定切换是否冷却 from 路由：**路由级**（缺省，`PendingSwitch.scope` 省略即此）= provider/model 本身不健康（AUTH/QUOTA/RATE_LIMIT…），照旧 `suppress` + 恢复计数；**请求级**（被转发失败上的 `REQUEST_SCOPED_CODES`：`CONTEXT_WINDOW_EXCEEDED`、`UNSUPPORTED_REASONING_EFFORT`、`INVALID_REQUEST`、`PI_AI_ERROR`；其中显式列入 `triggerCodes` 的项按路由级记账）= 路由健康、这一次请求有问题——step 级记账（本步失败集合 + 切换计数）保留，但**不写**冷却与半开恢复计数（冷却健康路由会把下一条短提示词无谓地推给 fallback，并浪费一次半开探针）。两个参数拒绝码一旦列入 `triggerCodes` 即不适用该排除：被吞掉与提交后转发两条路径都按路由级记账（冷却 + 恢复计数）。`CONTEXT_WINDOW_EXCEEDED` 不受成员影响，两条路径都保持请求级：吞掉路径的 `SWALLOWED_REQUEST_SCOPED_CODES` 与转发路径的 `REQUEST_SCOPED_CODES` 都含它。
 *Avoid:* 把请求级切换当「不记账」（step 级记账仍在，只是不冷却路由）
 
 ### documented degradation（文档化降级）
@@ -74,11 +74,11 @@ client 会话转录的节点注册表（`ConversationNodeDefinition` 注册，ki
 - `settings.section` vs `settings.plugin.item`：fallbacks 起 2026-08-12 用**卡形态**（plugin.item）并删除独立导航；「设置页」口语可指卡或 section，正式文档按挂载形态区分。
 
 ### PR-driven release
-npm 发布触发模型：发布动作 = merge `release vX.Y.Z` PR（release-prep 手动触发生成 PR，release.yml 在 merged 后跑 publish/tag/GitHub Release）。区别于 push:tags 自动发布——可审查、可回滚、无 secrets。Trusted Publishing 组合下零长期凭据。
+GitHub fork 发布流程：`release-prep.yml` 手动生成 `release/vX.Y.Z` 分支；本机创建标题为 `release vX.Y.Z` 的 PR 并合并后，`release.yml` 校验、构建、打 tag 并创建 GitHub Release。fork 不运行 npm publish；不要把它发布到上游同名 npm 包。
 *Avoid:* 直接 `git tag && git push --tags` 自动发版（无审查面）
 
-### Trusted Publishing bootstrap
-npm 的 Trusted Publishing（OIDC provenance，无 token）**只对已存在的包可配置**——包未发布过时没有配置入口。首版 bootstrap：一次性 granular token（NODE_AUTH_TOKEN，publish 步骤 optional env）→ 发布 → npm package settings 配 TP → 删除 token。TP 是常态，token 是一次性手段。
+### Fork npm publishing
+本 fork 不发布 npm，沿用包名仅为 dsh GitHub 安装和配置兼容；上游 Trusted Publishing 与 token bootstrap 说明不适用于此 fork。
 
 ### 具名 cordis service（消费面）
 插件暴露程序化能力给其它插件的方式：`ctx.provide(name, VALUE)` 值形式注册（非 factory）+ `declare module '@deepseek-ai/cordis'` Context interface 合并——消费方 `ctx.get(name) !== undefined` 即响应式能力探测（生命周期自动就绪/撤销）。多 fiber 同 root 必须 dedupe guard（cordis 重复键 fail-loud）。
