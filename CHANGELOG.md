@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-02
+
+### Changed
+
+- Default `triggerCodes` to `AUTH`, `QUOTA`, `RATE_LIMIT`, `PI_AI_ERROR`, `SERVER`, `TRANSPORT`, `TIMEOUT`, `EMPTY_RESPONSE`, and `INVALID_REQUEST`.
+
+
 ## [0.8.11] - 2026-11-26
 
 ### Changed
