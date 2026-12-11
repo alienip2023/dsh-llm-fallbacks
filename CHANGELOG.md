@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0-alpha.2] - 2026-12-11
+
+### Changed
+
+- Sync the fork with upstream v0.9.0-alpha.1, including compatibility updates for dsh 0.2.3-alpha.4 and Cordis 4.2 while retaining the fork's additional fallback trigger codes.
+
+
 ## [0.9.0-alpha.1] - 2026-12-09
 
 ## [0.8.12] - 2026-12-02
