@@ -6,6 +6,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0-alpha.3] - 2026-12-13
+
+### Added
+
+- Add `bridge-down`, `provider overload`, and `provider custom overload` to the default fallback trigger codes, while retaining `PI_AI_ERROR`.
+
 ## [0.9.0-alpha.2] - 2026-12-11
 
 ### Changed
