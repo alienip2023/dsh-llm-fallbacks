@@ -17,8 +17,9 @@
  *
  * Spec §1 is authoritative for field names and default values — notably
  * `triggerCodes` defaults to `AUTH`, `QUOTA`, `RATE_LIMIT`, `PI_AI_ERROR`,
- * `SERVER`, `TRANSPORT`, `TIMEOUT`, `EMPTY_RESPONSE`, and
- * `INVALID_REQUEST`. An unconfigured install (empty `chains`) is a no-op
+ * `SERVER`, `TRANSPORT`, `TIMEOUT`, `EMPTY_RESPONSE`, `INVALID_REQUEST`,
+ * `bridge-down`, `provider overload`, and `provider custom overload`. An unconfigured install (empty
+ * `chains`) is a no-op
  * pass-through exactly like an uninstalled plugin — there is NO config-level
  * `enabled` switch: the Plugins-page row toggle is the master switch and the
  * runtime gates re-key to `isFallbackActive` (`chains.length > 0`). Nothing
@@ -160,7 +161,8 @@ export interface FallbacksConfig {
 export const defaultFallbacksConfig: FallbacksConfig = {
   triggerCodes: [
     'AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT',
-    'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+    'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST', 'bridge-down',
+    'provider overload', 'provider custom overload',
   ],
   chains: [],
   roles: { list: [] },

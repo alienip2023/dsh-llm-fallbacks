@@ -23,7 +23,7 @@ dsh（DeepSeek Harness）的自动模型降级插件：插件注册 N 条**命�
 会话模型选择走 `FallbacksChain / <链 id>` 时——root agent 选中该行，或子代理的角色以「指定降级链」指向该链——沿该链行走：请求在**输出任何内容之前**命中触发码，就在同一个请求内改到下一个可用 provider/model，step 继续运行。选择真实 provider/model 的会话不获得任何插件降级。无需手动切换模型；在配置链之前（`chains` 为空是唯一初始状态）插件不做任何事。
 
 - **谁能拿到链**：只有模型选择走 `FallbacksChain / <链 id>` 的会话。包括选中该行的 root agent，以及角色「指定降级链」指向该链、分发时被盖章到该行的 subagent（本地 backend、请求上没有显式路由）。真实 provider/model 选择——无论 root 还是 subagent——完全交给 llm-retry。
-- **触发**：`triggerCodes` 默认包含 `AUTH`、`QUOTA`、`RATE_LIMIT`、`PI_AI_ERROR`、`SERVER`、`TRANSPORT`、`TIMEOUT`、`EMPTY_RESPONSE` 和 `INVALID_REQUEST`。dsh 的任意失败码都可配置，包括 `CONTEXT_WINDOW_EXCEEDED`。可重试失败会先由 llm-retry 退避重试，预算耗尽后再进入降级决策。
+- **触发**：`triggerCodes` 默认包含 `AUTH`、`QUOTA`、`RATE_LIMIT`、`PI_AI_ERROR`、`SERVER`、`TRANSPORT`、`TIMEOUT`、`EMPTY_RESPONSE`、`INVALID_REQUEST`、`bridge-down`、`provider overload` 和 `provider custom overload`。dsh 的任意失败码都可配置，包括 `CONTEXT_WINDOW_EXCEEDED`。可重试失败会先由 llm-retry 退避重试，预算耗尽后再进入降级决策。
 - **已输出即提交**：第一个**输出** chunk 即提交该尝试——block start 算输出，`usage` 元数据块不算——提交之后的失败**不会**在该请求内切换，已产出的输出无法撤回。失败上抛给 loop；恢复路径是 llm-retry 重入（新的一次 walk）或终止失败。
 - **恢复**：失败或被切走的模型在 `cooldownMs` 内不再被选中，`revertPolicy: cooldown-expiry` 在冷却到期后回到主模型；可选的 `recovery: half-open` 模式（YAML-only）把这次回归改为证据驱动，而非定时器驱动。
 - **保险丝**：`maxSwitchesPerStep` 限制单次请求 walk 的切换次数（尝试数 ≤ 上限 + 1）——链式循环不会放大延迟。
