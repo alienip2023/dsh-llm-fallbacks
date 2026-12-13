@@ -50,7 +50,8 @@ declare module '@deepseek-ai/schemastery' {
 const configSchema = z.object({
   triggerCodes: z.array(z.string()).default([
     'AUTH', 'QUOTA', 'RATE_LIMIT', 'PI_AI_ERROR', 'SERVER', 'TRANSPORT',
-    'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+    'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST', 'bridge-down',
+    'provider overload', 'provider custom overload',
   ]),
   // Named virtual chains (v2): id (picker model id) + label (display) +
   // entries (默认降级链 + 链尾) + per-chain timeSlots. The row shape inside

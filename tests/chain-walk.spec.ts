@@ -1285,7 +1285,10 @@ describe('bookkeeping (design §3.3)', () => {
     },
   )
 
-  it.each(['PI_AI_ERROR', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST'])(
+  it.each([
+    'PI_AI_ERROR', 'SERVER', 'TRANSPORT', 'TIMEOUT', 'EMPTY_RESPONSE', 'INVALID_REQUEST',
+    'bridge-down', 'provider overload', 'provider custom overload',
+  ])(
     'uses default triggerCodes to switch and cool %s',
     async (code) => {
       const states = new FallbackStateStore()

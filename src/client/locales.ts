@@ -27,6 +27,9 @@ export const zh = {
   'triggerCodes.TIMEOUT': '请求超时',
   'triggerCodes.EMPTY_RESPONSE': '空响应',
   'triggerCodes.INVALID_REQUEST': '无效请求',
+  'triggerCodes.bridge-down': '桥接断开',
+  'triggerCodes.provider overload': '提供商过载',
+  'triggerCodes.provider custom overload': '提供商自定义过载',
   'triggerCodes.extra': '此外还保留了 {codes} 等自定义失败码。',
   'revertPolicy.label': '冷却结束后',
   'revertPolicy.cooldown-expiry': '冷却到期后回主模型',
@@ -293,6 +296,9 @@ export const en = {
   'triggerCodes.TIMEOUT': 'Request timeout',
   'triggerCodes.EMPTY_RESPONSE': 'Empty response',
   'triggerCodes.INVALID_REQUEST': 'Invalid request',
+  'triggerCodes.bridge-down': 'Bridge down',
+  'triggerCodes.provider overload': 'Provider overload',
+  'triggerCodes.provider custom overload': 'Provider custom overload',
   'triggerCodes.extra': 'Custom codes are preserved: {codes}.',
   'revertPolicy.label': 'After cooldown',
   'revertPolicy.cooldown-expiry': 'Return to the primary model',
@@ -551,6 +557,9 @@ export const TRIGGER_CODE_LABELS: Readonly<Record<string, FallbacksKey>> = {
   TIMEOUT: 'triggerCodes.TIMEOUT',
   EMPTY_RESPONSE: 'triggerCodes.EMPTY_RESPONSE',
   INVALID_REQUEST: 'triggerCodes.INVALID_REQUEST',
+  'bridge-down': 'triggerCodes.bridge-down',
+  'provider overload': 'triggerCodes.provider overload',
+  'provider custom overload': 'triggerCodes.provider custom overload',
 }
 
 /**
