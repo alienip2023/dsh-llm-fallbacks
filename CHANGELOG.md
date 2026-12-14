@@ -6,6 +6,22 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.0-fork.1] - 2026-12-14
+
+### Changed
+
+- Sync with upstream v0.9.0, including dsh 0.3.0-rc.1 peers, local subagent detection through `continuable: true`, and support for the `rewind` session origin.
+- Retain the fork's extended default fallback triggers, including `PI_AI_ERROR`, `INVALID_REQUEST`, `bridge-down`, `provider overload`, and `provider custom overload`.
+
+
+## [0.9.0] - 2026-12-12
+
+### Changed
+
+- Upgrade the `@deepseek-ai/dsh-*` peer surface to `0.3.0-rc.1`, `@deepseek-ai/cordis` to `4.2.0`, and `@deepseek-ai/schemastery` to `3.20.0`.
+- Detect a local subagent backend by the provider's `continuable: true` declaration (the `prepareContinuable()` hook is gone).
+- Accept the `rewind` session origin in the fallbacks command agent view.
+
 ## [0.9.0-alpha.3] - 2026-12-13
 
 ### Added
