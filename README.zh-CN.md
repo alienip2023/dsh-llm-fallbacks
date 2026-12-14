@@ -8,7 +8,7 @@
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![pnpm](https://img.shields.io/badge/pnpm-%3E%3D10-f69220.svg)
 ![dsh tui](https://img.shields.io/badge/dsh%20tui-compatible-4B32C3.svg)
-![dsh](https://img.shields.io/badge/DSH-0.2.2--rc.5-4B32C3.svg)
+![dsh](https://img.shields.io/badge/DSH-0.3.0--rc.1-4B32C3.svg)
 
 这是定制 fork，版本只发布到 GitHub Release，不会发布上游同名 npm 包。
 
