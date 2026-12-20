@@ -6,6 +6,21 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.2-fork.1] - 2026-12-20
+
+### Changed
+
+- Sync with upstream v0.9.2 and update the DSH peer baseline to 0.3.0-rc.3.
+- Preserve the fork's 12 default fallback trigger codes, including `PI_AI_ERROR`, `INVALID_REQUEST`, `bridge-down`, and provider overload codes.
+
+
+## [0.9.2] - 2026-12-16
+
+### Changed
+
+- Upgrade the `@deepseek-ai/dsh-*` peer surface to `0.3.0-rc.3`; `@deepseek-ai/cordis` stays on the `^4.2.0` range (resolves to `4.2.1`) and `@deepseek-ai/schemastery` on `^3.20.0` (resolves to `3.20.1`).
+- No source change: `0.3.0-rc.3` is additive on the surface this plugin consumes (user-question timeouts, Chat preset tool narrowing, CUA defaults), with no breaking change.
+
 ## [0.9.1-fork.1] - 2026-12-15
 
 ### Changed
