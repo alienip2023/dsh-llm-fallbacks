@@ -570,8 +570,9 @@ describe('generation framing', () => {
 
     // Independent byte-for-byte oracle: the released writer's own framing, built
     // from Node's public zstd API with the checksummed frame options.
+    const headerBytes = zstdCompressSync(Buffer.from(`${JSON.stringify(HEADER_RECORD)}\n`), ZSTD_CHECKSUM_OPTIONS)
     const expected = Buffer.concat([
-      zstdCompressSync(Buffer.from(`${JSON.stringify(HEADER_RECORD)}\n`), ZSTD_CHECKSUM_OPTIONS),
+      headerBytes,
       zstdCompressSync(
         Buffer.from(EVENT_RECORDS.map((record) => `${JSON.stringify(record)}\n`).join('')),
         ZSTD_CHECKSUM_OPTIONS,
@@ -586,9 +587,10 @@ describe('generation framing', () => {
     // The released reader's own invariant for frame 1.
     expect(headerFrame.indexOf('\n')).toBe(headerFrame.length - 1)
     expect(frames[1]).toBe(EVENT_RECORDS.map((record) => `${JSON.stringify(record)}\n`).join(''))
-    // Node's one-shot decompressor decodes exactly the first frame: it is an
-    // independent witness for the frame-1 boundary found by the scanner.
-    expect(zstdDecompressSync(container).toString('utf8')).toBe(headerFrame)
+    // Some Node versions decode concatenated frames in one call. Split at the
+    // independently compressed header length, not at the scanner's boundary.
+    expect(zstdDecompressSync(container.subarray(0, headerBytes.length)).toString('utf8')).toBe(headerFrame)
+    expect(zstdDecompressSync(container.subarray(headerBytes.length)).toString('utf8')).toBe(frames[1])
   })
 
   it('writes a single frame when the log has no events', () => {

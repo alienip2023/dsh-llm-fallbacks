@@ -43,7 +43,8 @@ describe('registry peer contract (npm-registry peers, no link farm)', () => {
         .map(([, range]) => range),
     )
     expect(ranges.size).toBe(1)
-    for (const range of ranges) expect(range).toMatch(/^\^/)
+    // Earlier 0.3.0 hosts skip the entire bundle if even one peer starts at rc.3.
+    expect([...ranges]).toEqual(['^0.3.0-rc.1'])
   })
 
   it('autoInstallPeers is enabled (registry resolution, no link farm)', () => {

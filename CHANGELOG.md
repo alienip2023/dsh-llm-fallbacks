@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.9.2-fork.2] - 2026-12-20
+
+### Fixed
+
+- Allow DSH 0.3.0-rc.1 and rc.2 to load Fallbacks so paired workers can receive and use Hub-configured model chains.
+- Verify session log frame boundaries independently of how Node.js handles concatenated Zstandard frames, including on Node.js 24.22.3.
+
 ## [0.9.2-fork.1] - 2026-12-20
 
 ### Changed
