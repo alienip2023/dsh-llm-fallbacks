@@ -8,7 +8,7 @@
 ![node](https://img.shields.io/badge/node-%3E%3D22-339933.svg)
 ![pnpm](https://img.shields.io/badge/pnpm-%3E%3D10-f69220.svg)
 ![dsh tui](https://img.shields.io/badge/dsh%20tui-compatible-4B32C3.svg)
-![dsh](https://img.shields.io/badge/DSH-0.3.0--rc.3-4B32C3.svg)
+![dsh](https://img.shields.io/badge/DSH-0.3.0--rc.1%20%7C%200.4.0--rc.1-4B32C3.svg)
 
 This is a custom fork. Releases are published on GitHub only; the fork does not publish the upstream npm package.
 
@@ -84,10 +84,10 @@ The plugin's settings live in a shared `fallbacks:` namespace, editable from thr
 | Surface | What it is | Notes |
 |---|---|---|
 | **Web settings card** | Settings → Plugins → Fallbacks | Full GUI editor for the `fallbacks:` namespace; writes the shared settings document |
-| **`$DSH_HOME/settings.yaml`** | `fallbacks:` section in the dsh settings document | The shared source of truth — the same file the web card writes; readable and editable everywhere, including scripted setups |
+| **Profile settings document** | `fallbacks:` section on DSH 0.3 (`$DSH_HOME/settings.yaml`), or the `llm-fallbacks` row's `config:` in `~/.dsh/profiles/<profile>/cordis.patch.yml` on DSH 0.4 | The shared source of truth — the same settings the web card writes; readable and editable everywhere, including scripted setups |
 | **TUI `/settings`** | fallbacks section in the dsh-tui settings screen | dsh-tui ≥ v0.8.5; native fields for simple keys, JSON text fields for complex structures |
 
-(`/fallbacks` and `/fallbacks config` are diagnostics — read-only views, not edit surfaces.) A minimal section:
+(`/fallbacks` and `/fallbacks config` are diagnostics — read-only views, not edit surfaces.) The example below uses DSH 0.3 syntax. On DSH 0.4, put `chains` and `roles` directly under the `llm-fallbacks` row’s `config:`, **without** a `fallbacks:` wrapper (see [example patch](docs/configuration.md#example-yaml)).
 
 ```yaml
 fallbacks:

@@ -779,11 +779,14 @@ releaseOnly('publishSuccessor (released catalog)', () => {
     const rows: FixtureRow[] = [{ seq: 0, ...V0_HEADER }, ...V0_EVENTS.map((event) => ({ ...event }))]
 
     // Structural classification sees the first refused row (the descriptor).
-    expect(classifyRows(rows, BUILT_IN_RULES).class).toBe('subagent-descriptor-version')
-    // The released oracle agrees, is refused before any repair, and is pure over
-    // the rows it is handed (they alias rule-owned `form` / `summary` objects).
+    expect(classifyRows(rows, BUILT_IN_RULES)).toMatchObject({
+      class: 'subagent-descriptor-version',
+      findings: [{ class: 'subagent-descriptor-version' }, { class: 'source-kind' }],
+    })
+    // Catalogs may check the source kind before the descriptor. Only these two
+    // refusals are valid, and classification must not mutate the input.
     const rawSnapshot = structuredClone(rows)
-    expect(classifyWithCatalog(rows, oracle)).toBe('subagent-descriptor-version')
+    expect(classifyWithCatalog(rows, oracle)).toMatch(/^(?:source-kind|subagent-descriptor-version)$/)
     expect(rows).toEqual(rawSnapshot)
 
     let normalized: readonly ParsedRow[] = rows

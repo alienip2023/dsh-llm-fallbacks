@@ -35,16 +35,21 @@ describe('registry peer contract (npm-registry peers, no link farm)', () => {
     }
   })
 
-  it('every @deepseek-ai/dsh-* peer shares one caret range', () => {
-    // A caret keeps upgrades automatic: an exact pin would force a test edit on every dsh release.
-    const ranges = new Set(
-      Object.entries(root.peerDependencies ?? {})
-        .filter(([name]) => name.startsWith('@deepseek-ai/dsh-'))
-        .map(([, range]) => range),
-    )
-    expect(ranges.size).toBe(1)
-    // Earlier 0.3.0 hosts skip the entire bundle if even one peer starts at rc.3.
-    expect([...ranges]).toEqual(['^0.3.0-rc.1'])
+  it('keeps early 0.3 and 0.4 RC hosts eligible for every DSH peer', () => {
+    // One incompatible peer is enough for the host to skip the entire bundle.
+    const peers = deepseekKeys(root.peerDependencies).filter((name) => name.startsWith('@deepseek-ai/dsh-'))
+    expect(peers.length).toBeGreaterThan(0)
+    for (const name of peers) {
+      expect(root.peerDependencies?.[name], name).toBe('^0.3.0-rc.1 || ^0.4.0-rc.1')
+    }
+  })
+
+  it('keeps the non-DSH peer ranges independent of the host release', () => {
+    expect(root.peerDependencies).toMatchObject({
+      '@deepseek-ai/cordis': '^4.2.0',
+      '@deepseek-ai/schemastery': '^3.20.0',
+      react: '^19.3.1',
+    })
   })
 
   it('autoInstallPeers is enabled (registry resolution, no link farm)', () => {

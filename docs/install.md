@@ -20,6 +20,10 @@ dsh plugin --profile web add .
 
 The plugin is mount-only: it inserts its bundle row and client injection without modifying the dsh source tree. Restart the target profile after installation.
 
+## Profile settings
+
+On DSH 0.4, edit the `llm-fallbacks` row's `config:` in `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (default home: `~/.dsh`). Check the composed row with `dsh --profile web --dump-config` (replace `web` with your profile). On DSH 0.3, use the `fallbacks:` section in `$DSH_HOME/settings.yaml`. See [Example YAML](configuration.md#example-yaml).
+
 ## Bundle order
 
 Keep `dsh-llm-fallbacks` after `@deepseek-ai/dsh-base`, which provides `llm-retry`. The chain walk runs inside the selected virtual route; retryable failures are backed off by llm-retry before their terminal failure reaches the fallback decision.
